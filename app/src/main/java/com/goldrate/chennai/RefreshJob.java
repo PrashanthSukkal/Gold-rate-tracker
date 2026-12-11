@@ -32,9 +32,13 @@ public class RefreshJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         final Context c = getApplicationContext();
         new Thread(() -> {
-            boolean ok = Data.refresh(c);
-            Data.checkAlert(c);
-            GoldWidget.updateAll(c);
+            boolean ok = false;
+            try {
+                ok = Data.refresh(c);
+                Data.checkAlert(c);
+                GoldWidget.updateAll(c);
+            } catch (Throwable ignored) {   // never let a background refresh kill the app
+            }
             jobFinished(params, !ok);
         }).start();
         return true;

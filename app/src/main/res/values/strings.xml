@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gold Rate Chennai</string>
-    <string name="widget_desc">Chennai 22K gold price per gram with 30-day graph</string>
+    <string name="app_name">GoldHawk</string>
+    <string name="widget_desc">GoldHawk: Chennai 22K gold price per gram with 30-day graph</string>
 </resources>

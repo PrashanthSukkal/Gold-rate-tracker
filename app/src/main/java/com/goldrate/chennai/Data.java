@@ -47,10 +47,6 @@ final class Data {
             "stands at\\s*<strong>\\s*(?:&#x20b9;|\u20b9)\\s*([\\d,]+)\\s*</strong>\\s*per gram for 24 karat"
                     + "[\\s\\S]{0,200}?<strong>\\s*(?:&#x20b9;|\u20b9)\\s*([\\d,]+)\\s*</strong>\\s*per gram for 22 karat",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern SCRIPTS = Pattern.compile("<script.*?</script>|<style.*?</style>",
-            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
-    private static final Pattern TAGS = Pattern.compile("<[^>]+>");
-    private static final Pattern SEPS = Pattern.compile("[\\s|]*\\|[\\s|]*");
     private static final Pattern HIST_ROW = Pattern.compile(
             "(\\d{2})/([A-Za-z]+)/(\\d{4}) \\| ([\\d.,]+) \\| ([\\d.,]+)");
 
@@ -147,11 +143,58 @@ final class Data {
         return d;
     }
 
+    private static int findIgnoreCase(String s, String what, int from) {
+        for (int i = from, last = s.length() - what.length(); i <= last; i++) {
+            if (s.regionMatches(true, i, what, 0, what.length())) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Page text as "cell | cell | cell": drops script/style blocks, turns tags into
+     * separators and trims empty pieces. A plain loop, because regexes over a
+     * 500 KB page can overflow the stack on Android.
+     */
+    static String pageText(String s) {
+        StringBuilder raw = new StringBuilder(s.length() / 2);
+        int i = 0, n = s.length();
+        while (i < n) {
+            char ch = s.charAt(i);
+            if (ch != '<') {
+                raw.append(ch);
+                i++;
+                continue;
+            }
+            String close = s.regionMatches(true, i, "<script", 0, 7) ? "</script>"
+                    : s.regionMatches(true, i, "<style", 0, 6) ? "</style>" : null;
+            int end;
+            if (close != null) {
+                end = findIgnoreCase(s, close, i);
+                end = end < 0 ? n : end + close.length();
+            } else {
+                end = s.indexOf('>', i);
+                end = end < 0 ? n : end + 1;
+            }
+            raw.append('|');
+            i = end;
+        }
+        StringBuilder out = new StringBuilder(raw.length());
+        int start = 0;
+        for (int k = 0; k <= raw.length(); k++) {
+            if (k == raw.length() || raw.charAt(k) == '|') {
+                String piece = raw.substring(start, k).trim();
+                if (!piece.isEmpty()) {
+                    if (out.length() > 0) out.append(" | ");
+                    out.append(piece);
+                }
+                start = k + 1;
+            }
+        }
+        return out.toString();
+    }
+
     static TreeMap<String, int[]> fetchMonth(int year, int month) throws IOException {
-        String t = get(String.format(Locale.US, HIST_URL, month, year), false);
-        t = SCRIPTS.matcher(t).replaceAll("");
-        t = TAGS.matcher(t).replaceAll("|");
-        t = SEPS.matcher(t).replaceAll(" | ");
+        String t = pageText(get(String.format(Locale.US, HIST_URL, month, year), false));
         TreeMap<String, int[]> out = new TreeMap<>();
         Matcher m = HIST_ROW.matcher(t);
         while (m.find()) {
@@ -179,7 +222,7 @@ final class Data {
             Day d = fetchToday();
             h.put(d.date, new int[]{d.g24, d.g22});
             ok = true;
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {      // Throwable: also covers StackOverflowError etc.
         }
 
         Set<String> done = new HashSet<>(p.getStringSet("months_done", new HashSet<>()));
@@ -199,7 +242,7 @@ final class Data {
                     if (cur) curDone = true;
                     else done.add(ym.toString());
                 }
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             }
         }
         h.headMap(LocalDate.now().minusDays(HISTORY_MONTHS * 31L).toString()).clear();

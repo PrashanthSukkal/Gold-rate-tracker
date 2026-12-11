@@ -50,6 +50,7 @@ public class GoldWidget extends AppWidgetProvider {
             rv.setImageViewBitmap(R.id.chart, Render.sparkline(v, 480, 160));
         }
         rv.setInt(R.id.root, "setBackgroundResource", fired ? R.drawable.bg_alert : R.drawable.bg_widget);
+        rv.setTextViewText(R.id.label, "GOLDHAWK \u00b7 22K \u00b7 1 g");
 
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

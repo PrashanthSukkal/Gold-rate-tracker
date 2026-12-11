@@ -38,23 +38,77 @@ public class MainActivity extends Activity {
     private int rangeDays = 30;
     private float dp;
 
+    private LinearLayout box;
+    private boolean built;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         dp = getResources().getDisplayMetrics().density;
+        try {
+            build();
+            built = true;
+        } catch (Throwable t) {           // show the problem instead of closing
+            showFatal(App.trace(t));
+            return;
+        }
+        java.io.File crash = App.crashFile(this);
+        if (crash.exists()) {
+            try {
+                showError("Last crash report:\n" + new String(java.nio.file.Files.readAllBytes(crash.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8));
+            } catch (Throwable ignored) {
+            }
+            //noinspection ResultOfMethodCallIgnored
+            crash.delete();
+        }
+    }
 
+    private void showFatal(String trace) {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Render.BG);
+        TextView t = new TextView(this);
+        t.setTextColor(Render.FG);
+        t.setTextIsSelectable(true);
+        t.setPadding(px(16), px(16), px(16), px(16));
+        t.setText("GoldHawk could not start. Please send a screenshot of this to Prashanth.\n\n" + trace);
+        sv.addView(t);
+        setContentView(sv);
+    }
+
+    private void showError(String trace) {
+        TextView t = label("Something went wrong (screenshot this and send it):\n" + trace, 0xFFFF8A8A, 10, false);
+        t.setTextIsSelectable(true);
+        t.setPadding(0, px(8), 0, px(8));
+        box.addView(t, 1);
+    }
+
+    private void safeRender() {
+        try {
+            render();
+        } catch (Throwable t) {
+            showError(App.trace(t));
+        }
+    }
+
+    private void build() {
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(Render.BG);
         sv.setFillViewport(true);
-        LinearLayout box = new LinearLayout(this);
+        box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = px(16);
         box.setPadding(pad, pad, pad, pad);
         sv.addView(box);
         setContentView(sv);
 
-        TextView title = label("GOLD RATE \u00b7 CHENNAI", Render.GOLD, 17, true);
-        box.addView(title);
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        TextView title = label("GoldHawk", Render.GOLD, 24, true);
+        title.setLetterSpacing(0.04f);
+        brand.addView(title);
+        brand.addView(label("by Prashanth Sukkal \u00b7 Chennai gold rates", Render.MUTED, 12, false));
+        box.addView(brand);
 
         // ---- table: Today / Yesterday / 1 week ago / 1 month ago
         String[] heads = {"Today", "Yesterday", "1 week ago", "1 month ago"};
@@ -168,25 +222,37 @@ public class MainActivity extends Activity {
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
         }
-        RefreshJob.schedule(this);
-        render();
+        try {
+            RefreshJob.schedule(this);
+        } catch (Throwable t) {
+            showError(App.trace(t));
+        }
+        safeRender();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
+        if (built) refresh();
     }
 
     private void refresh() {
         status.setText("Updating\u2026");
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
-            Data.refresh(app);
-            Data.checkAlert(app);
-            GoldWidget.updateAll(app);
+            String err = null;
+            try {
+                Data.refresh(app);
+                Data.checkAlert(app);
+                GoldWidget.updateAll(app);
+            } catch (Throwable t) {
+                err = App.trace(t);
+            }
+            final String e = err;
             runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) render();
+                if (isFinishing() || isDestroyed()) return;
+                safeRender();
+                if (e != null) showError(e);
             });
         }).start();
     }
