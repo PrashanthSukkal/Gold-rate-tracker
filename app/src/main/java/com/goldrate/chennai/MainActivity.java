@@ -224,8 +224,8 @@ public class MainActivity extends Activity {
         }
         try {
             RefreshJob.schedule(this);
-        } catch (Throwable t) {
-            showError(App.trace(t));
+        } catch (Throwable ex) {
+            showError(App.trace(ex));
         }
         safeRender();
     }
